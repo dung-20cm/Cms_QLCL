@@ -1,7 +1,8 @@
-import { Pencil, Trash2, Users } from "lucide-react";
+import { KeyRound, Pencil, Trash2, Users } from "lucide-react";
 import { EmptyState, LoadingRow } from "../../components/ui/PageShell";
 import Pagination from "../../components/ui/Pagination";
 import { roleBadge } from "./constants";
+import { formatNgayTao } from "./helpers";
 import type { TaiKhoanData } from "./useTaiKhoanData";
 
 export default function UserTable({ t }: { t: TaiKhoanData }) {
@@ -15,6 +16,7 @@ export default function UserTable({ t }: { t: TaiKhoanData }) {
     isViewOnly,
     openEdit,
     setDeleting,
+    setResetting,
     totalPages,
     setPage,
     totalItems,
@@ -40,6 +42,7 @@ export default function UserTable({ t }: { t: TaiKhoanData }) {
               <th className="px-4 py-3 font-medium">Khoa / Phòng</th>
               <th className="px-4 py-3 font-medium">Quyền</th>
               <th className="px-4 py-3 font-medium">Trạng thái</th>
+              <th className="whitespace-nowrap px-4 py-3 font-medium">Ngày tạo</th>
               <th className="px-4 py-3 text-right font-medium">Thao tác</th>
             </tr>
           </thead>
@@ -96,6 +99,9 @@ export default function UserTable({ t }: { t: TaiKhoanData }) {
                       {u.status === 1 ? "Hoạt động" : "Đã khoá"}
                     </span>
                   </td>
+                  <td className="whitespace-nowrap px-4 py-3 text-gray-500 dark:text-gray-400">
+                    {formatNgayTao(u.createdAt) || "—"}
+                  </td>
                   <td className="px-4 py-3">
                     {!isViewOnly && (
                       <div className="flex justify-end gap-1.5">
@@ -105,6 +111,18 @@ export default function UserTable({ t }: { t: TaiKhoanData }) {
                           onClick={() => openEdit(u)}
                         >
                           <Pencil size={14} />
+                        </button>
+                        <button
+                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 text-gray-400 transition hover:border-amber-300 hover:text-amber-500 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-700"
+                          title={
+                            isSelf
+                              ? "Tự đổi mật khẩu của bạn ở menu tài khoản (góc trên phải)"
+                              : "Reset mật khẩu (mật khẩu mới = tên đăng nhập)"
+                          }
+                          disabled={isSelf}
+                          onClick={() => setResetting(u)}
+                        >
+                          <KeyRound size={14} />
                         </button>
                         <button
                           className="flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 text-gray-400 transition hover:border-red-300 hover:text-red-500 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-700"

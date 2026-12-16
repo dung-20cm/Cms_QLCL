@@ -50,6 +50,9 @@ export default function KhacPhucTable({ t }: { t: TienDoKPData }) {
               <th className="px-4 py-3 font-medium">Hạn xử lý</th>
               <th className="px-4 py-3 font-medium">Tuần</th>
               <th className="px-4 py-3 font-medium">Trạng thái</th>
+              <th className="whitespace-nowrap px-4 py-3 font-medium">
+                Kết quả kiểm tra
+              </th>
               <th className="px-4 py-3 font-medium">Ghi chú</th>
               <th className="px-4 py-3" />
             </tr>
@@ -136,6 +139,28 @@ export default function KhacPhucTable({ t }: { t: TienDoKPData }) {
                     >
                       {quaHan ? `⚠ Quá hạn` : r.trang_thai}
                     </span>
+                  </td>
+                  <td className="px-4 py-3">
+                    {r.ket_qua_kiem_tra ? (
+                      <>
+                        <span
+                          className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${
+                            r.ket_qua_kiem_tra === "Đạt"
+                              ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400"
+                              : "bg-red-50 text-red-600 dark:bg-red-500/10 dark:text-red-400"
+                          }`}
+                        >
+                          {r.ket_qua_kiem_tra}
+                        </span>
+                        {r.ngay_kiem_tra && (
+                          <p className="mt-1 text-[11px] text-gray-400">
+                            {new Date(r.ngay_kiem_tra).toLocaleDateString("vi-VN")}
+                          </p>
+                        )}
+                      </>
+                    ) : (
+                      <span className="text-xs text-gray-300">Chưa kiểm tra</span>
+                    )}
                   </td>
                   <td className="max-w-[160px] px-4 py-3 text-xs text-gray-500 dark:text-gray-400">
                     {r?.ghi_chu ? (

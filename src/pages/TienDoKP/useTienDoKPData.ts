@@ -144,6 +144,8 @@ export function useTienDoKPData() {
       tuan: kp.tuan || "",
       tt: kp.trang_thai || "Chưa bắt đầu",
       ghiChu: kp.ghi_chu || "",
+      ketQua: kp.ket_qua_kiem_tra || "",
+      ngayKiemTra: kp.ngay_kiem_tra?.slice(0, 10) || "",
     });
     setEditingId(kp.id);
     setEditingKp(kp);
@@ -206,6 +208,11 @@ export function useTienDoKPData() {
         trang_thai: form.tt,
         ghi_chu: form.ghiChu || null,
       };
+      // Kết quả kiểm tra lại: chỉ Admin/Phòng QLCL được ghi (backend cũng chặn)
+      if (editingId && isFullScope) {
+        payload.ket_qua_kiem_tra = form.ketQua || null;
+        payload.ngay_kiem_tra = form.ketQua ? form.ngayKiemTra || fmt(new Date()) : null;
+      }
       if (editingId) payload.id = editingId;
       if (!locked) {
         payload.khoa_id = Number(form.khoa);

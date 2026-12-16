@@ -38,6 +38,8 @@ export default function GuiKhoaReport({
     sid: string;
     color: string;
     text: string;
+    ketQua: string; // "Đạt" | "Chưa đạt" | "" (chưa kiểm tra)
+    ngayKT: string;
   }
   const allIssues: Issue[] = [];
   for (const r of recs) {
@@ -49,6 +51,8 @@ export default function GuiKhoaReport({
         sid: ci.s_id,
         color: S_META[ci.s_id]?.color || "#444",
         text: ci.tc,
+        ketQua: k.ket_qua_kiem_tra || "",
+        ngayKT: k.ngay_kiem_tra || "",
       });
     }
   }
@@ -177,6 +181,7 @@ export default function GuiKhoaReport({
               <th style={{ width: "7%" }}>Mã S</th>
               <th style={{ width: isMulti ? "15%" : "20%" }}>Nội dung</th>
               <th>Tiêu chí chưa đạt</th>
+              <th style={{ width: "15%" }}>Kết quả kiểm tra</th>
             </tr>
           </thead>
           <tbody>
@@ -205,6 +210,26 @@ export default function GuiKhoaReport({
                     {S_META[iss.sid]?.name}
                   </td>
                   <td>{iss.text}</td>
+                  <td style={{ textAlign: "center", fontSize: "10pt" }}>
+                    {iss.ketQua ? (
+                      <>
+                        <strong
+                          style={{
+                            color: iss.ketQua === "Đạt" ? "#1D9E75" : "#A32D2D",
+                          }}
+                        >
+                          {iss.ketQua}
+                        </strong>
+                        {iss.ngayKT && (
+                          <div style={{ fontSize: "8.5pt", color: "#555" }}>
+                            {new Date(iss.ngayKT).toLocaleDateString("vi-VN")}
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      "\u00a0"
+                    )}
+                  </td>
                 </tr>
               );
             })}

@@ -1,5 +1,6 @@
 import { RotateCcw, Search } from "lucide-react";
 import { btnSecondary, Field, inputCls } from "../../components/ui/PageShell";
+import DateInput from "../../components/ui/DateInput";
 import SearchableSelect from "../../components/ui/SearchableSelect";
 import type { TaiKhoanData } from "./useTaiKhoanData";
 
@@ -13,9 +14,16 @@ export default function FilterBar({ t }: { t: TaiKhoanData }) {
     isScopedManager,
     fKhoa,
     setFKhoa,
+    fTuNgay,
+    setFTuNgay,
+    fDenNgay,
+    setFDenNgay,
+    resetFilters,
     khoaList,
     filtered,
   } = t;
+
+  const dateRangeInvalid = !!fTuNgay && !!fDenNgay && fTuNgay > fDenNgay;
 
   return (
     <div className="mb-4 flex flex-wrap items-end gap-3 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
@@ -60,18 +68,31 @@ export default function FilterBar({ t }: { t: TaiKhoanData }) {
           />
         </Field>
       )}
-      <button
-        className={btnSecondary}
-        onClick={() => {
-          setFName("");
-          setFRole("");
-          setFKhoa("");
-        }}
-      >
+      <Field label="Từ ngày (ngày tạo)" className="w-40">
+        <DateInput
+          className={inputCls}
+          value={fTuNgay}
+          max={fDenNgay || undefined}
+          onChange={(e) => setFTuNgay(e.target.value)}
+        />
+      </Field>
+      <Field label="Đến ngày" className="w-40">
+        <DateInput
+          className={`${inputCls} ${dateRangeInvalid ? "border-red-400" : ""}`}
+          value={fDenNgay}
+          min={fTuNgay || undefined}
+          onChange={(e) => setFDenNgay(e.target.value)}
+        />
+      </Field>
+      <button className={btnSecondary} onClick={resetFilters}>
         <RotateCcw size={15} /> Xoá lọc
       </button>
       <span className="pb-2 text-xs text-gray-400">
-        {filtered.length} tài khoản
+        {dateRangeInvalid ? (
+          <span className="text-red-500">"Từ ngày" đang sau "Đến ngày"</span>
+        ) : (
+          `${filtered.length} tài khoản`
+        )}
       </span>
     </div>
   );

@@ -199,6 +199,11 @@ export async function createUpdateUser(
   return res.data.data;
 }
 
+// Reset mật khẩu về đúng tên đăng nhập (người dùng quên mật khẩu)
+export async function resetUserPassword(id: number): Promise<void> {
+  await apiClient.post(`/api/user/reset_password?id=${id}`);
+}
+
 export async function deleteUser(id: number): Promise<void> {
   await apiClient.post(`/api/user/delete_user?id=${id}`);
 }

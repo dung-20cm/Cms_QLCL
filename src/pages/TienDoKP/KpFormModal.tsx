@@ -7,9 +7,10 @@ import {
   Modal,
 } from "../../components/ui/PageShell";
 import SearchableSelect from "../../components/ui/SearchableSelect";
-import { S_IDS, S_META, TRANG_THAI } from "./constants";
+import { KET_QUA_KIEM_TRA, S_IDS, S_META, TRANG_THAI } from "./constants";
 import type { TienDoKPData } from "./useTienDoKPData";
 import DateInput from "../../components/ui/DateInput";
+import { fmt } from "./helpers";
 
 export default function KpFormModal({ t }: { t: TienDoKPData }) {
   const {
@@ -248,6 +249,52 @@ export default function KpFormModal({ t }: { t: TienDoKPData }) {
             ))}
           </div>
         </Field>
+        {/* Kết quả kiểm tra lại: chỉ Phòng QLCL/Admin chấm, chỉ có khi sửa bản ghi đã có */}
+        {isFullScope && editingId && (
+          <div className="rounded-xl border border-gray-200 p-3 dark:border-gray-700">
+            <Field label="Kết quả kiểm tra (Phòng QLCL kiểm tra lại sau khắc phục)">
+              <div className="flex gap-2">
+                {["", ...KET_QUA_KIEM_TRA].map((kq) => (
+                  <button
+                    key={kq || "chua"}
+                    type="button"
+                    onClick={() =>
+                      setForm((f) => ({
+                        ...f,
+                        ketQua: kq,
+                        ngayKiemTra: kq ? f.ngayKiemTra || fmt(new Date()) : "",
+                      }))
+                    }
+                    className={`flex-1 rounded-lg border px-3 py-2 text-xs font-medium transition ${
+                      form.ketQua === kq
+                        ? kq === "Đạt"
+                          ? "border-emerald-500 bg-emerald-500 text-white"
+                          : kq === "Chưa đạt"
+                            ? "border-red-500 bg-red-500 text-white"
+                            : "border-gray-400 bg-gray-400 text-white"
+                        : "border-gray-200 text-gray-500 hover:border-brand-300 dark:border-gray-700 dark:text-gray-400"
+                    }`}
+                  >
+                    {kq || "Chưa kiểm tra"}
+                  </button>
+                ))}
+              </div>
+            </Field>
+            {form.ketQua && (
+              <div className="mt-3 max-w-[220px]">
+                <Field label="Ngày kiểm tra">
+                  <DateInput
+                    className={inputCls}
+                    value={form.ngayKiemTra}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, ngayKiemTra: e.target.value }))
+                    }
+                  />
+                </Field>
+              </div>
+            )}
+          </div>
+        )}
         <Field label="Ghi chú cập nhật">
           <textarea
             className={`${inputCls} h-20 resize-y py-2`}

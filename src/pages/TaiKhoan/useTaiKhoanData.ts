@@ -12,12 +12,28 @@ import {
   deleteUser,
   fetchRoleList,
   fetchUserListFull,
+  resetUserPassword,
 } from "../../features/qlcl/api";
 import { loadCatalog } from "../../features/qlcl/catalogSlice";
 import type { Role, UserFull } from "../../features/qlcl/types";
+import {
+  ExcelJS,
+  downloadWorkbook,
+  styleDataRow,
+  styleHeaderRow,
+} from "../../features/qlcl/excelExport";
 import { useToast } from "../../features/ui/useToast";
 import { emptyForm, ROLE_SLUGS_ONLY_ADMIN_CAN_ASSIGN } from "./constants";
-import { validateForm } from "./helpers";
+import {
+  buildUsername,
+  type EditOrigin,
+  formatNgayTao,
+  isoToVn,
+  ngayTaoIso,
+  rebuildUsernameOnEdit,
+  resolveUsernameDup,
+  validateForm,
+} from "./helpers";
 import type { FormErrors, FormState } from "./types";
 
 export function useTaiKhoanData() {
@@ -53,6 +69,10 @@ export function useTaiKhoanData() {
   // Chỉ Admin (không scoped theo 1 khoa cố định) mới cần lọc theo khoa/phòng
   // -- Trưởng khoa vào trang này đã luôn chỉ thấy đúng khoa của mình rồi.
   const [fKhoa, setFKhoa] = useState<number | "">("");
+  // Lọc theo ngày tạo (chuỗi ISO yyyy-mm-dd từ DateInput, "" = không giới hạn)
+  const [fTuNgay, setFTuNgay] = useState("");
+  const [fDenNgay, setFDenNgay] = useState("");
+  const [exporting, setExporting] = useState(false);
 
   // modal form
   const [form, setForm] = useState<FormState | null>(null);
@@ -61,16 +81,25 @@ export function useTaiKhoanData() {
   const [saving, setSaving] = useState(false);
   // true khi người dùng đã tự sửa tên đăng nhập → ngừng tự gợi ý theo họ tên
   const [usernameTouched, setUsernameTouched] = useState(false);
+  // Giá trị gốc lúc mở form sửa -- làm mốc để tự đổi tên đăng nhập khi đổi
+  // họ tên / khoa (xem rebuildUsernameOnEdit). null khi đang tạo mới.
+  const [editOrigin, setEditOrigin] = useState<EditOrigin | null>(null);
 
   // delete confirm
   const [deleting, setDeleting] = useState<UserFull | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
 
+  // reset mật khẩu confirm
+  const [resetting, setResetting] = useState<UserFull | null>(null);
+  const [resetBusy, setResetBusy] = useState(false);
+
   const load = useCallback(() => {
     setLoading(true);
     setError(null);
     Promise.all([
-      fetchUserListFull({ page: 1, limit: 500 }),
+      // Không truyền page/limit -> backend trả TOÀN BỘ tài khoản (trước đây
+      // giới hạn 500), để bộ lọc và xuất Excel "không lọc gì" ra đủ danh sách.
+      fetchUserListFull(),
       fetchRoleList().catch(() => ({ rows: [] as Role[], total: 0 })),
     ])
       .then(([u, r]) => {
@@ -101,9 +130,15 @@ export function useTaiKhoanData() {
           return false;
         if (fRole && u.user_role?.role?.slug !== fRole) return false;
         if (fKhoa !== "" && u.khoa_id !== fKhoa) return false;
+        if (fTuNgay || fDenNgay) {
+          const ngay = ngayTaoIso(u.createdAt);
+          if (!ngay) return false;
+          if (fTuNgay && ngay < fTuNgay) return false;
+          if (fDenNgay && ngay > fDenNgay) return false;
+        }
         return true;
       }),
-    [rows, fName, fRole, fKhoa],
+    [rows, fName, fRole, fKhoa, fTuNgay, fDenNgay],
   );
 
   const {
@@ -113,7 +148,8 @@ export function useTaiKhoanData() {
     pageItems: pagedRows,
     pageSize,
     totalItems,
-  } = usePagination(filtered, { resetKey: `${fName}|${fRole}|${fKhoa}` });
+  } = usePagination(filtered, { resetKey: `${fName}|${fRole}|${fKhoa}|${fTuNgay}|${fDenNgay}`,
+  });
 
   // Trưởng khoa không được gán role admin/phong-qlcl (khớp guard ở backend)
   const assignableRoles = useMemo(
@@ -140,10 +176,48 @@ export function useTaiKhoanData() {
     };
   }, [rows]);
 
+  // Tên đăng nhập gợi ý theo họ tên + khoa (chừng nào chưa tự gõ tay), CHƯA xét
+  // trùng: tạo mới -> buildUsername; sửa -> rebuildUsernameOnEdit. undefined = không tự gợi ý.
+  function wantedUsername(
+    id: number | undefined,
+    hoTen: string,
+    khoaId: number | "",
+  ): string | undefined {
+    if (usernameTouched) return undefined;
+    if (!id) return buildUsername(hoTen, khoaId, khoaList);
+    if (editOrigin) return rebuildUsernameOnEdit(editOrigin, hoTen, khoaId, khoaList);
+    return undefined;
+  }
+
+  // Gợi ý đã xử lý trùng tên: trùng người khác -> thêm đuôi A,B,C... (xem
+  // resolveUsernameDup). Sửa mà tên không đổi thì giữ nguyên, không đánh đuôi.
+  function autoUsername(
+    id: number | undefined,
+    hoTen: string,
+    khoaId: number | "",
+  ): string | undefined {
+    const wanted = wantedUsername(id, hoTen, khoaId);
+    if (wanted === undefined) return undefined;
+    if (id && editOrigin && wanted === editOrigin.username) return wanted;
+    return resolveUsernameDup(wanted, rows, id).username;
+  }
+
+  // Xem trước: tài khoản cũ nào sẽ bị đổi tên khi lưu (chỉ khi trùng tên)
+  const usernameDup = useMemo(() => {
+    if (!form) return null;
+    const wanted = wantedUsername(form.id, form.email, form.khoa_id);
+    if (!wanted) return null;
+    if (form.id && editOrigin && wanted === editOrigin.username) return null;
+    const r = resolveUsernameDup(wanted, rows, form.id);
+    return r.username === wanted ? null : r;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- wantedUsername chỉ phụ thuộc các giá trị đã liệt kê
+  }, [form, rows, usernameTouched, editOrigin, khoaList]);
+
   function openCreate() {
     setFormError(null);
     setFieldErrors({});
     setUsernameTouched(false);
+    setEditOrigin(null);
     setForm({
       ...emptyForm,
       // Trưởng khoa chỉ tạo được tài khoản trong khoa/phòng của chính mình
@@ -154,7 +228,14 @@ export function useTaiKhoanData() {
   function openEdit(u: UserFull) {
     setFormError(null);
     setFieldErrors({});
-    setUsernameTouched(true); // tài khoản đã có sẵn tên đăng nhập, không tự gợi ý lại
+    // Sửa: tên đăng nhập tự đổi theo họ tên / khoa mới (rebuildUsernameOnEdit),
+    // cho tới khi người dùng tự gõ vào ô tên đăng nhập.
+    setUsernameTouched(false);
+    setEditOrigin({
+      username: u.username,
+      email: u.email || "",
+      khoa_id: u.khoa_id ?? "",
+    });
     setForm({
       id: u.id,
       username: u.username,
@@ -178,12 +259,21 @@ export function useTaiKhoanData() {
     setSaving(true);
     setFormError(null);
     try {
-      await createUpdateUser({
+      // Tên đăng nhập tự gợi ý -> gửi bản gốc (chưa đánh đuôi) kèm cờ auto_username
+      // để backend quyết định đuôi A,B,C và đổi tên tài khoản cũ cho đúng.
+      const wanted = wantedUsername(form.id, form.email, form.khoa_id);
+      const useAuto =
+        wanted !== undefined &&
+        (!form.id || !editOrigin || wanted !== editOrigin.username);
+      const sendUsername = useAuto ? wanted : form.username.trim();
+      const saved = await createUpdateUser({
         id: form.id,
-        username: form.username.trim(),
+        username: sendUsername,
+        ...(useAuto ? { auto_username: true } : {}),
         // Tạo mới: mật khẩu mặc định = tên đăng nhập (người dùng tự đổi sau ở
-        // ChangePasswordModal). Sửa: không gửi password => backend giữ mật khẩu cũ.
-        ...(form.id ? {} : { password: form.username.trim() }),
+        // ChangePasswordModal). Sửa: không gửi password -- backend tự đặt mật
+        // khẩu = tên đăng nhập mới nếu tên đăng nhập đổi, ngược lại giữ mật khẩu cũ.
+        ...(form.id ? {} : { password: sendUsername }),
         email: form.email.trim() || null,
         mobile: form.mobile.trim() || null,
         khoa_id: form.khoa_id === "" ? null : Number(form.khoa_id),
@@ -191,6 +281,12 @@ export function useTaiKhoanData() {
         status: form.status,
       });
       const wasEdit = !!form.id;
+      const finalUsername = saved?.username || form.username.trim();
+      const renamedTo =
+        wasEdit && editOrigin && finalUsername !== editOrigin.username
+          ? finalUsername
+          : null;
+      const other = saved?.renamed_other;
       setForm(null);
       load();
       // Danh mục dùng chung (catalog.users) không tự làm mới -- các trang khác
@@ -198,13 +294,135 @@ export function useTaiKhoanData() {
       // này, nếu không ép tải lại thì tài khoản vừa tạo/sửa sẽ không xuất hiện
       // ở các ô chọn người cho tới khi tải lại cả trang.
       dispatch(loadCatalog());
-      toast.success(wasEdit ? "Đã lưu thay đổi tài khoản!" : "Đã tạo tài khoản mới!");
+      const base = renamedTo
+        ? `Đã lưu! Tên đăng nhập và mật khẩu mới: ${renamedTo}`
+        : wasEdit
+          ? "Đã lưu thay đổi tài khoản!"
+          : `Đã tạo tài khoản mới: ${finalUsername}`;
+      toast.success(
+        other
+          ? `${base}. Tài khoản trùng tên cũ đã đổi ${other.from} → ${other.to} (mật khẩu = ${other.to}), hãy báo lại cho người đó.`
+          : base,
+      );
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Lưu thất bại, vui lòng thử lại!";
       setFormError(msg);
       toast.error(msg);
     } finally {
       setSaving(false);
+    }
+  }
+
+  function resetFilters() {
+    setFName("");
+    setFRole("");
+    setFKhoa("");
+    setFTuNgay("");
+    setFDenNgay("");
+  }
+
+  // Xuất Excel đúng danh sách đang lọc; không lọc gì = toàn bộ tài khoản
+  // (trong phạm vi được xem -- Trưởng khoa chỉ nhận khoa mình từ backend).
+  async function handleExportExcel() {
+    if (filtered.length === 0) {
+      toast.error("Không có tài khoản nào để xuất.");
+      return;
+    }
+    setExporting(true);
+    try {
+      const wb = new ExcelJS.Workbook();
+      const ws = wb.addWorksheet("Tài khoản");
+      ws.columns = [
+        { key: "stt", width: 6 },
+        { key: "hoTen", width: 28 },
+        { key: "username", width: 24 },
+        { key: "khoa", width: 34 },
+        { key: "quyen", width: 30 },
+        { key: "sdt", width: 15 },
+        { key: "trangThai", width: 14 },
+        { key: "ngayTao", width: 13 },
+      ];
+      const nCols = 8;
+
+      ws.mergeCells(1, 1, 1, nCols);
+      const title = ws.getCell(1, 1);
+      title.value = "DANH SÁCH TÀI KHOẢN HỆ THỐNG 5S";
+      title.font = { bold: true, size: 15 };
+      title.alignment = { horizontal: "center", vertical: "middle" };
+      ws.getRow(1).height = 24;
+
+      const dk: string[] = [];
+      if (fName.trim()) dk.push(`Từ khoá: "${fName.trim()}"`);
+      if (fRole)
+        dk.push(`Quyền: ${roles.find((r) => r.slug === fRole)?.name || fRole}`);
+      if (fKhoa !== "")
+        dk.push(
+          `Khoa/Phòng: ${khoaList.find((k) => k.id === fKhoa)?.ten_khoa || fKhoa}`,
+        );
+      if (fTuNgay || fDenNgay)
+        dk.push(
+          `Ngày tạo: ${fTuNgay ? isoToVn(fTuNgay) : "…"} → ${fDenNgay ? isoToVn(fDenNgay) : "…"}`,
+        );
+      ws.mergeCells(2, 1, 2, nCols);
+      const sub = ws.getCell(2, 1);
+      sub.value =
+        (dk.length ? `Điều kiện lọc: ${dk.join("; ")}` : "Toàn bộ tài khoản") +
+        ` — Tổng: ${filtered.length} tài khoản — Xuất ngày ${formatNgayTao(new Date().toISOString())}`;
+      sub.font = { italic: true, size: 10, color: { argb: "FF555555" } };
+      sub.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+      ws.getRow(2).height = 30;
+      ws.addRow([]);
+
+      const header = ws.addRow([
+        "STT",
+        "Họ và tên",
+        "Tên đăng nhập",
+        "Khoa / Phòng",
+        "Quyền",
+        "Số điện thoại",
+        "Trạng thái",
+        "Ngày tạo",
+      ]);
+      styleHeaderRow(header);
+      ws.views = [{ state: "frozen", ySplit: header.number }];
+
+      filtered.forEach((u, idx) => {
+        const row = ws.addRow({
+          stt: idx + 1,
+          hoTen: u.email || "",
+          username: u.username,
+          khoa: u.khoa?.ten_khoa || "",
+          quyen: u.user_role?.role?.name || "Chưa gán quyền",
+          sdt: u.mobile || "",
+          trangThai: u.status === 1 ? "Hoạt động" : "Đã khoá",
+          ngayTao: formatNgayTao(u.createdAt),
+        });
+        styleDataRow(row, idx, ["stt", "sdt", "trangThai", "ngayTao"]);
+      });
+
+      const stamp = ngayTaoIso(new Date().toISOString()).replace(/-/g, "");
+      await downloadWorkbook(wb, `DanhSachTaiKhoan_${stamp}.xlsx`);
+      toast.success(`Đã xuất ${filtered.length} tài khoản ra Excel!`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Xuất Excel thất bại!");
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  async function handleResetPassword() {
+    if (!resetting) return;
+    setResetBusy(true);
+    try {
+      await resetUserPassword(resetting.id);
+      toast.success(
+        `Đã reset mật khẩu! Mật khẩu mới của ${resetting.username} là: ${resetting.username}`,
+      );
+      setResetting(null);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Reset mật khẩu thất bại!");
+    } finally {
+      setResetBusy(false);
     }
   }
 
@@ -243,6 +461,14 @@ export function useTaiKhoanData() {
     setFRole,
     fKhoa,
     setFKhoa,
+    fTuNgay,
+    setFTuNgay,
+    fDenNgay,
+    setFDenNgay,
+    resetFilters,
+    exporting,
+    handleExportExcel,
+    editOrigin,
     filtered,
     page,
     setPage,
@@ -260,9 +486,15 @@ export function useTaiKhoanData() {
     saving,
     usernameTouched,
     setUsernameTouched,
+    autoUsername,
+    usernameDup,
     deleting,
     setDeleting,
     deleteBusy,
+    resetting,
+    setResetting,
+    resetBusy,
+    handleResetPassword,
     openCreate,
     openEdit,
     handleSubmit,

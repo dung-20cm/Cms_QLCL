@@ -71,6 +71,9 @@ export interface UserFull {
   status: number // 1 hoạt động / 0 khoá
   user_role?: { user_id: number; role_id: number; role?: Role | null } | null
   khoa?: { id: number; ten_khoa: string; nhom?: string } | null
+  createdAt?: string | null
+  // Chỉ có trong phản hồi tạo/sửa: tài khoản cũ bị tự đổi tên do trùng tên (đuôi A,B,C)
+  renamed_other?: { from: string; to: string } | null
 }
 
 // Payload tạo (không id) / cập nhật (có id) user — POST /api/user/update_user
@@ -83,6 +86,8 @@ export interface UserUpsertPayload {
   mobile?: string | null
   role_id: number
   status?: number
+  // true = username là gợi ý tự động, backend tự đánh đuôi A,B,C nếu trùng
+  auto_username?: boolean
 }
 
 export interface DanhGia {
@@ -154,6 +159,9 @@ export interface KhacPhuc {
   tuan: string | null
   trang_thai: string // Chưa bắt đầu / Đang xử lý / Đã xong...
   ghi_chu: string | null
+  // Kết quả Phòng QLCL kiểm tra lại: "Đạt" | "Chưa đạt" | null (chưa kiểm tra)
+  ket_qua_kiem_tra?: string | null
+  ngay_kiem_tra?: string | null
   active: number
   createdAt: string
   khoa?: { id: number; ten_khoa: string } | null

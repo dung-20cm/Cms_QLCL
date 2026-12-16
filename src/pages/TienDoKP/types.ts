@@ -10,4 +10,6 @@ export interface KpForm {
   tuan: string;
   tt: string;
   ghiChu: string;
+  ketQua: string; // "" = chưa kiểm tra | "Đạt" | "Chưa đạt"
+  ngayKiemTra: string;
 }

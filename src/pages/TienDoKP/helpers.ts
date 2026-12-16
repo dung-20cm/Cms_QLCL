@@ -77,5 +77,7 @@ export function emptyForm(): KpForm {
     tuan: tuanLabelFromDate(today),
     tt: TRANG_THAI[0],
     ghiChu: "",
+    ketQua: "",
+    ngayKiemTra: "",
   };
 }

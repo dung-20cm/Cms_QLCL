@@ -8,7 +8,6 @@ import {
   Modal,
 } from "../../components/ui/PageShell";
 import SearchableSelect from "../../components/ui/SearchableSelect";
-import { buildUsername } from "./helpers";
 import type { TaiKhoanData } from "./useTaiKhoanData";
 
 export default function UserFormModal({ t }: { t: TaiKhoanData }) {
@@ -20,18 +19,25 @@ export default function UserFormModal({ t }: { t: TaiKhoanData }) {
     setFieldErrors,
     saving,
     handleSubmit,
-    usernameTouched,
     setUsernameTouched,
     khoaList,
     isScopedManager,
     assignableRoles,
+    editOrigin,
+    autoUsername,
+    usernameDup,
   } = t;
+
+  const usernameChanged =
+    !!form?.id && !!editOrigin && form.username.trim() !== editOrigin.username;
 
   return (
     <Modal
       open={!!form}
       title={
-        form?.id ? `Sửa tài khoản — ${form.username}` : "Tạo tài khoản mới"
+        form?.id
+          ? `Sửa tài khoản — ${editOrigin?.username ?? form.username}`
+          : "Tạo tài khoản mới"
       }
       onClose={() => setForm(null)}
       footer={
@@ -65,8 +71,8 @@ export default function UserFormModal({ t }: { t: TaiKhoanData }) {
                 setForm((f) => {
                   if (!f) return f;
                   const next = { ...f, email: hoTen };
-                  if (!f.id && !usernameTouched)
-                    next.username = buildUsername(hoTen, f.khoa_id, khoaList);
+                  const u = autoUsername(f.id, hoTen, f.khoa_id);
+                  if (u !== undefined) next.username = u;
                   return next;
                 });
                 setFieldErrors((fe) => ({ ...fe, email: undefined }));
@@ -98,10 +104,33 @@ export default function UserFormModal({ t }: { t: TaiKhoanData }) {
               }}
               placeholder="VD: anhnv"
             />
-            {fieldErrors.username && (
+            {fieldErrors.username ? (
               <p className="mt-1 text-[11px] text-red-500">
                 {fieldErrors.username}
               </p>
+            ) : (
+              <>
+                {usernameDup && (
+                  <p className="mt-1 text-[11px] text-sky-700 dark:text-sky-300">
+                    Trùng tên với tài khoản đã có cùng khoa/phòng → tự thêm đuôi:{" "}
+                    <b>{usernameDup.username}</b>.
+                    {usernameDup.rename && (
+                      <>
+                        {" "}Tài khoản cũ <b>{usernameDup.rename.from}</b> sẽ được
+                        đổi thành <b>{usernameDup.rename.to}</b> (mật khẩu cũng đổi
+                        theo).
+                      </>
+                    )}
+                  </p>
+                )}
+                {usernameChanged && (
+                <p className="mt-1 text-[11px] text-amber-600 dark:text-amber-400">
+                  Đổi từ <b>{editOrigin?.username}</b> → <b>{form.username.trim()}</b>.
+                  Mật khẩu cũng đổi thành <b>{form.username.trim()}</b> (trùng tên
+                  đăng nhập mới) — hãy báo lại cho người dùng.
+                </p>
+                )}
+              </>
             )}
           </Field>
           {/* Tạo mới không nhập mật khẩu: mật khẩu mặc định = tên đăng nhập (xem
@@ -123,8 +152,8 @@ export default function UserFormModal({ t }: { t: TaiKhoanData }) {
                 setForm((f) => {
                   if (!f) return f;
                   const next = { ...f, khoa_id: v };
-                  if (!f.id && !usernameTouched)
-                    next.username = buildUsername(f.email, v, khoaList);
+                  const u = autoUsername(f.id, f.email, v);
+                  if (u !== undefined) next.username = u;
                   return next;
                 });
                 setFieldErrors((fe) => ({ ...fe, khoa_id: undefined }));

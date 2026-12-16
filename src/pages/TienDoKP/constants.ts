@@ -1,4 +1,5 @@
 export const TRANG_THAI = ["Chưa bắt đầu", "Đang xử lý", "Đã xong"];
+export const KET_QUA_KIEM_TRA = ["Đạt", "Chưa đạt"];
 export const S_IDS = ["S1", "S2", "S3", "S4", "S5"];
 export const S_META: Record<string, { name: string; color: string; bg: string }> = {
   S1: { name: "Sàng lọc", color: "#D85A30", bg: "#FAECE7" },
